@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { demoPayload } from "./demo-context.js";
 import { readingFields } from "../shared/readings.js";
 
 // Replace this adapter if your team hosts its database behind this Node service.
@@ -6,13 +7,30 @@ import { readingFields } from "../shared/readings.js";
 export function readSqliteRows(filename) {
   const db = new DatabaseSync(filename, { readOnly: true });
   try {
-    return db.prepare(`SELECT ${readingFields.join(", ")} FROM readings ORDER BY room, timestamp`).all();
+    const supported = new Set([
+      ...readingFields,
+      "origin",
+      "campus",
+      "building",
+      "floor",
+      "room_label",
+      "forecast",
+      "hvac",
+      "expected_arrivals_30min",
+      "alerts",
+    ]);
+    const fields = db
+      .prepare("PRAGMA table_info(readings)")
+      .all()
+      .map((c) => c.name)
+      .filter((key) => supported.has(key));
+    return db.prepare(`SELECT ${fields.join(", ")} FROM readings ORDER BY room, timestamp`).all();
   } finally {
     db.close();
   }
 }
 
-export function readingsRoute({ filename, source = "SQLite database" }) {
+export function readingsRoute({ filename, source = "SQLite database", demo = false, mode = "archive" }) {
   return function serveReadings(req, res, next) {
     if (req.url?.split("?")[0] !== "/api/readings") return next();
     res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -30,7 +48,8 @@ export function readingsRoute({ filename, source = "SQLite database" }) {
         error: "Configure the readings API, set TWIN_DB_PATH, or start the sample with npm run demo.",
       });
     try {
-      return send(200, { source, readings: readSqliteRows(filename) });
+      const rows = readSqliteRows(filename);
+      return send(200, { source, ...(demo ? demoPayload(rows) : { mode, readings: rows }) });
     } catch (error) {
       console.error("Could not query the readings database:", error.message);
       return send(503, {

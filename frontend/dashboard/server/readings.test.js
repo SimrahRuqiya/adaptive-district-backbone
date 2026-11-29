@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readingsRoute } from "./sqlite.js";
 import { csvRecords } from "../shared/csv.js";
 import { normalizeReadings } from "../shared/readings.js";
-import { historySeries } from "../src/graphics/history.js";
+import { forecastFor } from "../src/model.js";
 
 test("readings are queried anew and empty, null and zero remain distinct", async (t) => {
   const temp = await mkdtemp(join(tmpdir(), "district-twin-test-"));
@@ -56,10 +56,10 @@ test("readings are queried anew and empty, null and zero remain distinct", async
   assert.equal(records[1].occupancy, 0);
   assert.equal(records[1].co2, null);
   assert.equal(dataset.rooms.get("lab-A")[0].co2, 0);
-  const series = historySeries(records, 1, 0);
-  assert.equal(series.ordered.at(-1).time, records[1].time + 1800000);
-  assert.equal(series.ordered.at(-1).forecast, 0);
-  assert.equal(historySeries(records, 0, 0).ordered.length, 1);
+  const series = forecastFor(records, 1);
+  assert.equal(series.points.at(-1).time, records[1].time + 1800000);
+  assert.equal(series.points.at(-1).mean, 0);
+  assert.equal(forecastFor(records, 0).points.length, 0);
   db.exec("UPDATE readings SET occupancy=7 WHERE room='lab-A'");
   assert.equal((await fetchDataset()).rooms.get("lab-A")[0].occupancy, 7);
   assert.equal((await fetch(url, { method: "POST" })).status, 405);

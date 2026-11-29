@@ -1,4 +1,5 @@
 import { normalizeReadings } from "../../shared/readings.js";
+import { sourceContext } from "../../shared/context.js";
 
 async function requestJson(url, signal) {
   const response = await fetch(url, {
@@ -29,5 +30,5 @@ export async function fetchReadings(signal) {
   const rows = Array.isArray(data) ? data : data?.readings;
   const source =
     typeof data?.source === "string" && data.source.trim() ? data.source.trim() : "Readings API";
-  return { ...normalizeReadings(rows), source };
+  return { ...normalizeReadings(rows), ...sourceContext(data), source };
 }

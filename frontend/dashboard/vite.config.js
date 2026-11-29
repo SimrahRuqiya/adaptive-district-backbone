@@ -6,6 +6,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "TWIN_");
   const demo = mode === "demo";
   const adapter = readingsRoute({
+    demo,
+    mode: env.TWIN_FEED_MODE === "live" ? "live" : "archive",
     filename: demo
       ? fileURLToPath(new URL("./server/.local/demo.sqlite", import.meta.url))
       : env.TWIN_DB_PATH,

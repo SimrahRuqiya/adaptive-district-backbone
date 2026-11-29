@@ -9,7 +9,7 @@
     "demo": "node server/seed-demo.js && vite --mode demo",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test server/readings.test.js"
+    "test": "node --test server/readings.test.js server/dashboard.test.js"
   },
   "dependencies": {
     "react": "^19.2.0",

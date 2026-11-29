@@ -1,4 +1,5 @@
 import { readTimestamp } from "./time.js";
+import { readingContext } from "./context.js";
 
 export const readingFields = [
   "timestamp",
@@ -38,6 +39,7 @@ export function normalizeReadings(rows) {
     if (raw.predicted_class != null && typeof raw.predicted_class !== "string")
       invalid("predicted_class must be text or null.");
     const reading = {
+      ...readingContext(raw),
       room,
       time: stamp.time,
       timestamp: raw.timestamp,
