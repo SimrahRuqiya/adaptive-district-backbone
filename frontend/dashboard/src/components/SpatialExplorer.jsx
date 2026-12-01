@@ -3,6 +3,7 @@ import { DrawingCanvas } from "./DrawingCanvas.jsx";
 import { drawRoom } from "../graphics/room.js";
 import { Icon } from "./Icon.jsx";
 import { originLabel } from "../model.js";
+import { clock, dayFmt } from "../../shared/time.js";
 // The same geometry responds to mouse, touch and keyboard selection. Only
 // navigation callbacks reach the parent. The explorer never seeks the timeline.
 function Block({ x, y, w, d, h, selected, label, onPick, index, level }) {
@@ -98,13 +99,28 @@ function Block({ x, y, w, d, h, selected, label, onPick, index, level }) {
     </g>
   );
 }
-export function SpatialExplorer({ catalog, room, reading, onRoom, onHistory, onEnvironment }) {
+export function SpatialExplorer({
+  catalog,
+  room,
+  reading,
+  liveOccupancy,
+  onRoom,
+  onHistory,
+  onEnvironment,
+}) {
   const [level, setLevel] = useState("Campus");
   const stages = ["Campus", "Building", "Floor", "Room"];
   const campus = catalog.filter((r) => r.campus === room.campus),
     building = campus.filter((r) => r.building === room.building),
     floor = building.filter((r) => r.floor === room.floor);
   const field = level === "Campus" ? "building" : level === "Building" ? "floor" : "id";
+  const roomReading = liveOccupancy
+    ? {
+        ...reading,
+        occupancy: liveOccupancy.occupancy,
+        capacity: liveOccupancy.capacity,
+      }
+    : reading;
   const candidates = level === "Campus" ? campus : level === "Building" ? building : floor;
   const objects = [...new Map(candidates.map((r) => [r[field], r])).keys()].map((key) =>
     candidates.find((r) => r[field] === key),
@@ -142,7 +158,7 @@ export function SpatialExplorer({ catalog, room, reading, onRoom, onHistory, onE
           {level === "Room" ? (
             <DrawingCanvas
               label={"Illustrative seat layout in " + room.label}
-              draw={(c) => drawRoom(c, reading)}
+              draw={(c) => drawRoom(c, roomReading)}
             />
           ) : (
             <svg
@@ -190,7 +206,15 @@ export function SpatialExplorer({ catalog, room, reading, onRoom, onHistory, onE
               <p>
                 {room.building} · {room.floor}
               </p>
-              <p>{originLabel(reading.origin)} occupancy determines the filled seats.</p>
+              <p>
+                {liveOccupancy
+                  ? "Live occupancy updated " +
+                    dayFmt.format(liveOccupancy.time) +
+                    " · " +
+                    clock(liveOccupancy.time) +
+                    " determines the filled seats."
+                  : originLabel(reading.origin) + " occupancy determines the filled seats."}
+              </p>
             </>
           ) : (
             <div className="object-list">

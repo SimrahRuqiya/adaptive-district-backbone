@@ -69,6 +69,18 @@ export function liveStatus(dataset, row, cursor, now, failed) {
     return "STALE";
   return "LIVE";
 }
+function roomKey(value) {
+  return String(value)
+    .trim()
+    .toLowerCase()
+    .replace(/^room[\s_-]*/, "")
+    .replace(/[\s_-]+/g, "");
+}
+export function liveOccupancyForRoom(liveOccupancy, room) {
+  if (!liveOccupancy) return null;
+  const key = roomKey(liveOccupancy.room);
+  return [room.id, room.label].some((value) => roomKey(value) === key) ? liveOccupancy : null;
+}
 export function forecast30(row) {
   return row.forecast?.find((p) => p.minutes === 30)?.mean ?? row.predicted_people_30min;
 }

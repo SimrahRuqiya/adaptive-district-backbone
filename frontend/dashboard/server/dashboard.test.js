@@ -2,7 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normalizeReadings } from "../shared/readings.js";
 import { sourceContext, roomCatalog } from "../shared/context.js";
-import { asOf, forecastFor, liveStatus, scanSignals, hvacFor, windowTarget, HOUR } from "../src/model.js";
+import {
+  asOf,
+  forecastFor,
+  liveStatus,
+  scanSignals,
+  hvacFor,
+  windowTarget,
+  HOUR,
+  liveOccupancyForRoom,
+} from "../src/model.js";
+import { normalizeLiveOccupancy } from "../src/api/liveOccupancy.js";
 import { demoPayload } from "./demo-context.js";
 const from = Date.UTC(2026, 0, 1);
 const input = (i, extra = {}) => ({
@@ -18,6 +28,44 @@ const input = (i, extra = {}) => ({
   ...extra,
 });
 const records = (xs) => normalizeReadings(xs).rooms.get("A");
+
+test("live occupancy is validated and remains available for a matching room regardless of age", () => {
+  const live = normalizeLiveOccupancy({
+      room: 1,
+      timestamp: new Date(from).toISOString(),
+      capacity: 32,
+      occupancy: 3,
+      zone1_occupancy: 2,
+      zone2_occupancy: 1,
+      active_target_count: 3,
+      targets: [],
+    }),
+    room = { id: "1", label: "Room 1" };
+  assert.equal(liveOccupancyForRoom(live, room), live);
+  assert.equal(liveOccupancyForRoom(live, { id: "2", label: "Room 2" }), null);
+  assert.equal(live.room, "1");
+  assert.equal(liveOccupancyForRoom({ ...live, time: from - 86400000 }, room).occupancy, 3);
+  assert.throws(
+    () =>
+      normalizeLiveOccupancy({
+        room: "Room 1",
+        timestamp: new Date(from).toISOString().slice(0, -1),
+        occupancy: -1,
+        capacity: 32,
+      }),
+    /time zone/,
+  );
+  assert.throws(
+    () =>
+      normalizeLiveOccupancy({
+        room: "Room 1",
+        timestamp: "2026-01-01T00:00:00Z",
+        occupancy: -1,
+        capacity: 32,
+      }),
+    /nonnegative whole-number occupancy/,
+  );
+});
 
 test("LIVE requires a current trustworthy timestamp and ends on selection, staleness or failure", () => {
   const ds = { ...sourceContext({ mode: "live", staleAfterSeconds: 60 }), zoned: true },

@@ -62,7 +62,20 @@ Return an object with a `readings` array, an optional `source` name, and optiona
 }
 ```
 
-A live source is polled every 15 seconds. Green LIVE requires following the newest reading, a successful connection and a fresh zoned timestamp. The default freshness limit is ten minutes and is configurable through `staleAfterSeconds`. A stale or failed feed shows STALE. Selecting a timestamp, importing a recording or viewing a simulated room shows HISTORICAL. Returning to live requests a fresh snapshot. Archive sources offer Latest recording.
+A live readings source is polled every 15 seconds. Green LIVE requires following the newest reading, a successful connection and a fresh zoned timestamp. The default freshness limit is ten minutes and is configurable through `staleAfterSeconds`. A stale or failed feed shows STALE. Selecting a timestamp, importing a recording or viewing a simulated room shows HISTORICAL. Returning to live requests a fresh snapshot. Archive sources offer Latest recording.
+
+The current occupancy card and spatial room view also poll `GET /api/live-occupancy` every second. Set the optional `VITE_API_URL` environment variable to the API origin when this endpoint is hosted on another origin; otherwise it is requested from the dashboard's origin. The endpoint returns one room's live state:
+
+```json
+{
+  "room": 1,
+  "timestamp": "2026-12-01T16:10:00+04:00",
+  "capacity": 32,
+  "occupancy": 3
+}
+```
+
+The timestamp must include a time zone, and room IDs are matched against the dashboard room ID and label. The latest received live occupancy remains displayed even when its timestamp is old, with that timestamp shown so its age is clear. If a request fails, the last successfully received count is kept and the error is reported. Historical charts, forecasts and the data log continue to use their selected readings.
 
 | Reading fields | Meaning |
 | --- | --- |

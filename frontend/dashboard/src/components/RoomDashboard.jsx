@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { roomCatalog } from "../../shared/context.js";
 import { clock, dayFmt } from "../../shared/time.js";
-import { asOf, hvacFor, scanSignals, liveStatus, originLabel } from "../model.js";
+import {
+  asOf,
+  hvacFor,
+  scanSignals,
+  liveStatus,
+  originLabel,
+  liveOccupancyForRoom,
+} from "../model.js";
+import { fetchLiveOccupancy } from "../api/liveOccupancy.js";
 import { Hierarchy } from "./Hierarchy.jsx";
 import { TimeControl } from "./TimeControl.jsx";
 import { Overview } from "./Overview.jsx";
@@ -13,6 +21,8 @@ import { Section } from "./Section.jsx";
 
 export function RoomDashboard({ dataset, view, onView, onRefresh, failed }) {
   const catalog = useMemo(() => roomCatalog(dataset), [dataset]);
+  const [liveOccupancy, setLiveOccupancy] = useState(null);
+  const [liveOccupancyError, setLiveOccupancyError] = useState("");
   const [roomId, setRoom] = useState(null),
     [cursor, setCursor] = useState(null),
     [hours, setHours] = useState(6),
@@ -49,13 +59,48 @@ export function RoomDashboard({ dataset, view, onView, onRefresh, failed }) {
     return () => document.removeEventListener("visibilitychange", pause);
   }, []);
   useEffect(() => {
-    if (dataset.feedMode !== "live") return;
     setWall(Date.now());
     const tick = setInterval(() => setWall(Date.now()), 5000);
     return () => clearInterval(tick);
-  }, [dataset.feedMode]);
+  }, []);
+  useEffect(() => {
+    const request = new AbortController();
+    let timer;
+    async function poll() {
+      try {
+        const latest = await fetchLiveOccupancy(request.signal);
+        if (!request.signal.aborted) {
+          setLiveOccupancy(latest);
+          setLiveOccupancyError("");
+        }
+      } catch (error) {
+        if (!request.signal.aborted) {
+          setLiveOccupancyError(
+            error instanceof Error ? error.message : "Unknown live occupancy error.",
+          );
+        }
+      }
+      if (!request.signal.aborted) timer = setTimeout(poll, 1000);
+    }
+    poll();
+    return () => {
+      request.abort();
+      clearTimeout(timer);
+    };
+  }, []);
   const status = liveStatus(dataset, reading, cursor, wall, failed),
     liveFeed = dataset.feedMode === "live" && !dataset.demo && last.origin !== "simulated";
+  const roomLiveOccupancy = liveOccupancyForRoom(liveOccupancy, room),
+    currentOccupancy = roomLiveOccupancy;
+  const liveOccupancyNotice = liveOccupancyError
+    ? `Live occupancy unavailable: ${liveOccupancyError}${
+        currentOccupancy
+          ? " Keeping the last received live count."
+          : " Showing the selected reading instead."
+      }`
+    : liveOccupancy && !roomLiveOccupancy
+      ? `No live occupancy is available for ${room.label}. Showing the selected reading instead.`
+      : "";
   function selectRoom(id) {
     setPlaying(false);
     if (id === room.id) return;
@@ -104,6 +149,11 @@ export function RoomDashboard({ dataset, view, onView, onRefresh, failed }) {
           setPlaying(!playing);
         }}
       />
+      {liveOccupancyNotice && (
+        <p className="notice error" role="alert">
+          {liveOccupancyNotice}
+        </p>
+      )}
       {reading && reading.time !== time && (
         <p className="notice">
           Latest available room reading at this selection: {dayFmt.format(reading.time)} ·{" "}
@@ -133,6 +183,7 @@ export function RoomDashboard({ dataset, view, onView, onRefresh, failed }) {
               index={index}
               decision={hvacFor(reading, dataset.demo)}
               flags={signals[index]}
+              liveOccupancy={currentOccupancy}
             />
           </Section>
           <Section
@@ -178,6 +229,7 @@ export function RoomDashboard({ dataset, view, onView, onRefresh, failed }) {
                 catalog={catalog}
                 room={room}
                 reading={reading}
+                liveOccupancy={currentOccupancy}
                 onRoom={selectRoom}
                 onHistory={() => showSection("timeline")}
                 onEnvironment={() => showSection("environment")}

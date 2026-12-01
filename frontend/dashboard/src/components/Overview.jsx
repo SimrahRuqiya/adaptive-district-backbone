@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { metrics, originLabel, forecast30, HOUR } from "../model.js";
-import { clock, number, FORECAST_HORIZON_MS } from "../../shared/time.js";
+import { clock, dayFmt, number, FORECAST_HORIZON_MS } from "../../shared/time.js";
 import { Icon } from "./Icon.jsx";
 import { Hint } from "./Section.jsx";
 
@@ -60,14 +60,17 @@ function Spark({ rows, field, label }) {
     </div>
   );
 }
-export function Overview({ records, index, decision, flags }) {
+export function Overview({ records, index, decision, flags, liveOccupancy }) {
   const r = records[index];
   let first = index;
   while (first > 0 && r.time - records[first - 1].time <= HOUR) first--;
   const samples = records.slice(first, index + 1);
   const expected = forecast30(r),
     delta = expected == null ? null : expected - r.occupancy;
-  const sourceType = originLabel(r.origin);
+  const sourceType = originLabel(r.origin),
+    occupancy = liveOccupancy?.occupancy ?? r.occupancy,
+    capacity = liveOccupancy?.capacity ?? r.capacity,
+    occupancyPercent = (occupancy / capacity) * 100;
   return (
     <>
       <div className="headline-grid">
@@ -75,24 +78,34 @@ export function Overview({ records, index, decision, flags }) {
           <header>
             <Icon name="users" />
             <h3>Current occupancy</h3>
-            <Hint text="People present at the selected reading. Seat locations are illustrative." />
+            {liveOccupancy && <span className="tag">Live</span>}
+            <Hint
+              text={
+                liveOccupancy
+                  ? "Latest live people count for this room. Historical charts and forecasts remain tied to the selected reading."
+                  : "People present at the selected reading. Seat locations are illustrative."
+              }
+            />
           </header>
           <div className="large-number">
-            {number(r.occupancy)} <small>/ {number(r.capacity)}</small>
+            {number(occupancy)} <small>/ {number(capacity)}</small>
           </div>
           <div
             className="occ-meter"
             role="meter"
             aria-label="Occupancy relative to capacity"
             aria-valuemin={0}
-            aria-valuemax={r.capacity}
-            aria-valuenow={Math.min(r.capacity, r.occupancy)}
-            aria-valuetext={r.occupancy + " out of " + r.capacity}
+            aria-valuemax={capacity}
+            aria-valuenow={Math.min(capacity, occupancy)}
+            aria-valuetext={occupancy + " out of " + capacity}
           >
-            <i style={{ width: Math.min(100, (r.occupancy / r.capacity) * 100) + "%" }} />
+            <i style={{ width: Math.min(100, occupancyPercent) + "%" }} />
           </div>
           <div className="card-caption">
-            {number((r.occupancy / r.capacity) * 100)}% of capacity · {sourceType}
+            {number(occupancyPercent)}% of capacity ·{" "}
+            {liveOccupancy
+              ? "Updated " + dayFmt.format(liveOccupancy.time) + " · " + clock(liveOccupancy.time)
+              : sourceType}
           </div>
           <Spark rows={samples} field="occupancy" label="Occupancy" />
         </article>
